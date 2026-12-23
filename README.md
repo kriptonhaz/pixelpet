@@ -4,7 +4,9 @@ A pixel art virtual pet for the Xiaomi Smart Band 7, installed straight from a c
 
 [![PixelPet demo: hatching, battles, evolution and the monsters](docs/pixelpet-demo.gif)](docs/pixelpet-demo.mp4)
 
-**[Watch the full video (84 seconds, with sound)](docs/pixelpet-demo.mp4)**. Every band screen in it is recorded from the real app code.
+Every band screen here is recorded from the real app code. [Sharper version with sound](docs/pixelpet-demo.mp4).
+
+**Download:** [pet.bin](https://github.com/kriptonhaz/pixelpet/releases/latest/download/pet.bin) for the band and [pixelpet-nav.apk](https://github.com/kriptonhaz/pixelpet/releases/latest/download/pixelpet-nav.apk) for Android, from the [latest release](https://github.com/kriptonhaz/pixelpet/releases/latest).
 
 ## Features
 
@@ -45,7 +47,11 @@ A small Android app, `id.pixelpet.nav`, that reads the current turn from the Goo
 
 It has no internet permission, so nothing it reads can leave the phone through it.
 
-**Build and install it**
+**Install it**
+
+Download [pixelpet-nav.apk](https://github.com/kriptonhaz/pixelpet/releases/latest/download/pixelpet-nav.apk) on the phone and open it. Android asks you to allow installs from that source, because the app is not on the Play Store.
+
+**Or build it yourself**
 
 You need the Android SDK (platform 36 and build tools 36.0.0) and JDK 17. Set `ANDROID_HOME` and `JAVA_HOME` if they are not in the Homebrew folders.
 
@@ -54,7 +60,7 @@ android/build.sh
 adb install -r dist/pixelpet-nav.apk
 ```
 
-The first build makes its own signing key, `android/debug.keystore`. Keep it: Android only accepts an update signed with the same key.
+The first build makes its own signing key, `android/debug.keystore`. Keep it: Android only accepts an update signed with the same key, so uninstall the downloaded version before installing your own build.
 
 **Use it**
 
@@ -93,7 +99,7 @@ Put your own band's details in two files next to `band.py`. Git ignores both, an
 - `.auth_key`: the band's auth key, 32 hex digits
 - `.band_address`: its Bluetooth address
 
-Turn off Bluetooth on the phone, then:
+Turn off Bluetooth on the phone. To install the downloaded `pet.bin` instead of your own build, put it in `dist/`. Then:
 
 ```sh
 .venv/bin/python install.py list

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.pixelpet.nav"
-    android:versionCode="4" android:versionName="2.1">
+    android:versionCode="5" android:versionName="2.1.1">
     <!-- No INTERNET permission on purpose: nothing read here can leave the phone. -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <queries><package android:name="com.google.android.apps.maps" /></queries>
     <application android:label="@string/app" android:icon="@drawable/icon" android:theme="@style/App"
-        android:allowBackup="false" android:debuggable="true">
+        android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

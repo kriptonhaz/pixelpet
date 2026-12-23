@@ -54,7 +54,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                 requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 1);
             } else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
         });
-        paint(card(col, null), "3. Buka di jam", "PixelPet > Atur > Navigasi, lalu mulai navigasi di Maps.", GREY);
+        paint(card(col, null), "3. Buka di jam", "PixelPet > More > Navigate, lalu mulai navigasi di Maps.", GREY);
 
         text(col, "Nama hewanmu", 15, GREY);
         EditText name = new EditText(this);
