@@ -1,6 +1,6 @@
 """Writes index.html: scenes, bands and the timeline of the video."""
 from pathlib import Path
-SCENES=[('title',0,6),('care',6,8),('games',14,6),('battle',20,18),('evolve',38,8),('pets',46,8),('wild',54,8),('days',62,8),('nav',70,8),('end',78,6)]
+SCENES=[('title',0,6),('care',6,8),('games',14,6),('battle',20,18),('evolve',38,8),('pets',46,8),('wild',54,8),('days',62,8),('link',70,10),('nav',80,8),('end',88,6)]
 vid=0
 def video(name,start,dur,src=0):
     global vid; vid+=1
@@ -18,7 +18,9 @@ S['pets']='<div class="bar"><h2 id="ph">8 species, 80 forms</h2><p id="pp">From 
 M=[(b,e) for b in range(8) for e in range(8)]; rows=[M[0:22],M[22:43],M[43:64]]
 S['wild']='<div class="bar"><h2 id="wh">64 wild monsters</h2><p id="wp">Eight elements, five rarities and a weekly boss</p></div>'+''.join(f'<div class="lane" id="l{i}">'+''.join(img(f'm{b}{e}') for b,e in r)+'</div>' for i,r in enumerate(rows))
 S['days']='<div class="three">'+''.join(f'<div class="day">{band(i,[video(v,s,round(70-s,2))])}<div class="tag" id="{i}t"><h3>{h}</h3><p>{p}</p></div></div>' for i,v,s,h,p in (('d1','forecast',62,'Real weather','Rain outside is rain inside'),('d2','night',62,'Night pets','Hatch an egg after dark'),('d3','quests',62.6,'Daily quests','All three may win an egg')))+'</div>'
-S['nav']='<div class="stage navband">'+band('bn',[video('nav',70,8)],False)+'</div><div class="navtext">'+step('n1','Finds the way','Google Maps turns, on the band.')+'<div class="needs" id="n2"><h3>Needs the companion app</h3><p><b>PixelPet Nav</b> for Android sends the directions. The rest of the game works without it.</p></div></div>'
+PHONE='<div class="phone" id="handset"><div class="glass">'+video('phone-sync',70,5.4)+video('phone-dex',75.4,4.6)+'</div></div>'
+S['link']='<div class="linktext">'+step('k1','PixelPet Link','Feed it on the band, see it on your phone. Live.')+step('k2','The Pixiary','Every monster and pet you have met.')+'</div>'+PHONE+'<div class="trio right">'+band('bl',[video('sync',70,10,.1)])+'</div>'
+S['nav']='<div class="stage navband">'+band('bn',[video('nav',80,8)],False)+'</div><div class="navtext">'+step('n1','Finds the way','Google Maps turns, on the band.')+'<div class="needs" id="n2"><h3>Needs the phone app</h3><p><b>PixelPet Link</b> for Android sends the directions. The game itself works without it.</p></div></div>'
 S['end']='<div class="hero"><h1 id="logo2">PixelPet</h1><p id="url">github.com/kriptonhaz/pixelpet</p></div><div class="parade">'+''.join(img(f'p{i}','hop2') for i in (72,8,35,50,75))+'</div><p class="small-print" id="fine">Unofficial hobby project, not affiliated with Xiaomi</p>'
 CSS=''':root{--ink:#2b2b4a;--paper:#faf8e4;--gold:#ffd040;--red:#d8344a}
 @font-face{font-family:"Pixelify Sans";src:url(fonts/PixelifySans.ttf);font-weight:400 700}
@@ -53,6 +55,8 @@ h2{font-size:92px;line-height:1;font-weight:700}h3{font-size:46px;line-height:1.
 .lane{position:absolute;left:0;display:flex;gap:16px}.lane img{width:192px;height:192px}#l0{top:320px}#l1{top:560px}#l2{top:800px}
 .three{position:absolute;inset:0;display:flex;justify-content:center;gap:120px;padding-top:36px}.day{width:500px;display:flex;flex-direction:column;align-items:center;gap:26px}.tag{width:500px;padding:18px 24px 22px;text-align:center}.tag p{font-size:34px}
 .navband{left:auto;right:260px}.navtext{position:absolute;left:110px;top:150px;width:960px;display:flex;flex-direction:column;gap:60px}.needs{background:var(--gold);padding:34px 42px 38px;display:flex;flex-direction:column;gap:14px}.needs h3{font-size:58px}
+.linktext{position:absolute;left:90px;top:330px;width:700px}.linktext .step{position:absolute;left:0;top:0;width:100%}
+.phone{position:absolute;left:890px;top:34px;width:486px;height:1012px;background:#1b1c28;border:6px solid #44485e;border-radius:64px;padding:12px}.glass{position:relative;width:100%;height:100%;overflow:hidden;border-radius:46px;background:#0f1230}.glass video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .small-print{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:30px;color:#17331a;font-weight:600}
 #s-end .parade{bottom:84px}
 #wipe{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none}#wipe b{display:block;width:1920px;height:135px;background:var(--ink)}'''
@@ -62,7 +66,7 @@ const scenes=%s;
 $("#wipe b").forEach((b,i)=>{const odd=i%%2;tl.set(b,{scaleX:0,transformOrigin:odd?"0%% 50%%":"100%% 50%%"},0);
   scenes.slice(1).forEach(([,t])=>{tl.set(b,{transformOrigin:odd?"0%% 50%%":"100%% 50%%"},t-.3);tl.to(b,{scaleX:1,duration:.26,ease:"power2.in"},t-.29);tl.set(b,{transformOrigin:odd?"100%% 50%%":"0%% 50%%"},t+.02);tl.to(b,{scaleX:0,duration:.3,ease:"power2.out"},t+.03);});});
 scenes.forEach(([n,t,d],i)=>{if(i)tl.set("#s-"+n,{autoAlpha:1},t);if(i<scenes.length-1)tl.set("#s-"+n,{autoAlpha:0},t+d);});
-tl.fromTo("#cloud1",{x:-60},{x:420,duration:84,ease:"none"},0).fromTo("#cloud2",{x:0},{x:-560,duration:84,ease:"none"},0).fromTo("#cloud3",{x:-200},{x:260,duration:84,ease:"none"},0);
+tl.fromTo("#cloud1",{x:-60},{x:420,duration:94,ease:"none"},0).fromTo("#cloud2",{x:0},{x:-560,duration:94,ease:"none"},0).fromTo("#cloud3",{x:-200},{x:260,duration:94,ease:"none"},0);
 const pop=(s,t,o={})=>tl.fromTo(s,{scale:0,opacity:0},{scale:1,opacity:1,duration:.45,ease:"back.out(1.7)",...o},t);
 const slide=(s,t,x,y=0,o={})=>tl.fromTo(s,{x,y,opacity:0},{x:0,y:0,opacity:1,duration:.55,ease:"power3.out",...o},t);
 const rise=(s,t,o={})=>tl.fromTo(s,{y:1150},{y:0,duration:.75,ease:"back.out(1.1)",...o},t);
@@ -92,10 +96,12 @@ $(".pet").forEach((e,i)=>{[50,51,52].forEach((t)=>{const a=t+(i%%16)*.045;tl.to(
 slide("#s-wild .bar",54.2,0,-320);tl.fromTo("#l0",{x:120},{x:-2700,duration:8,ease:"none"},54).fromTo("#l1",{x:-2580},{x:180,duration:8,ease:"none"},54).fromTo("#l2",{x:60},{x:-2560,duration:8,ease:"none"},54);
 // days
 [["#d1",62.05],["#d2",62.35],["#d3",62.65]].forEach(([b,t])=>{rise(b,t);pop(b+"t",t+.5);});tl.to("#shade",{opacity:.0,duration:.1},69);
+// phone and band together, then the album
+slide("#k1",70.3,-900);rise("#handset",70.05);rise("#bl",70.2);tl.to("#k1",{x:-900,opacity:0,duration:.3,ease:"power2.in"},75.1);slide("#k2",75.4,0,-420,{ease:"back.out(1.3)"});
 // nav
-slide("#n1",70.3,-1000);rise("#bn",70.05);pop("#n2",72.2);
+slide("#n1",80.3,-1000);rise("#bn",80.05);pop("#n2",82.2);
 // end
-tl.fromTo("#logo2",{y:-460},{y:0,duration:.9,ease:"bounce.out"},78.15);pop("#url",79);$(".hop2").forEach((e,i)=>tl.fromTo(e,{y:520},{y:0,duration:.5,ease:"back.out(1.5)"},79.2+i*.12));hops(".hop2",80.4,2,40);tl.fromTo("#fine",{opacity:0},{opacity:1,duration:.4},80);
+tl.fromTo("#logo2",{y:-460},{y:0,duration:.9,ease:"bounce.out"},88.15);pop("#url",89);$(".hop2").forEach((e,i)=>tl.fromTo(e,{y:520},{y:0,duration:.5,ease:"back.out(1.5)"},89.2+i*.12));hops(".hop2",90.4,2,40);tl.fromTo("#fine",{opacity:0},{opacity:1,duration:.4},90);
 window.__timelines["main"]=tl;'''%str([list(s) for s in SCENES]).replace("'",'"')
 html=f'''<!doctype html>
 <html lang="en">
@@ -109,11 +115,11 @@ html=f'''<!doctype html>
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="84" data-width="1920" data-height="1080">
+<div id="root" data-composition-id="main" data-start="0" data-duration="94" data-width="1920" data-height="1080">
 {img('world',id='world')}{img('cloud',id='cloud1')}{img('cloud',id='cloud2')}{img('cloud',id='cloud3')}<div id="shade"></div>
 '''+'\n'.join(f'<div class="scene" id="s-{n}">{S[n]}</div>' for n,_,_ in SCENES)+f'''
 <div id="wipe">{'<b></b>'*8}</div>
-<audio id="tune" class="clip" src="media/tune.wav" data-start="0" data-duration="84" data-track-index="1" data-volume="0.8"></audio>
+<audio id="tune" class="clip" src="media/tune.wav" data-start="0" data-duration="94" data-track-index="1" data-volume="0.8"></audio>
 </div>
 <script>
 {JS}

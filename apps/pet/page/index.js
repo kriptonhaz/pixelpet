@@ -68,7 +68,7 @@
     } catch (e) { alarmFailed = true; }
   }
 
-  const VERSION = '2.6.0';
+  const VERSION = '2.7.0';
   const FRAME = 300, PW = 128, PH = 128, SKY = 66, FLOOR = 122, MID = 32;
   const GAME_FRAME = 40;
   const LIGHT = 24, STRONG = 28, ALARM = 5, TURN_SOON = 0, TURN_NOW = 9;                    // vibration scenes: 20 ms, 600 ms, until stopped, two short, four short
@@ -78,6 +78,7 @@
                   happy: 'So happy!', idle: 'Hello!', danger: 'Help me...',
                   weak: 'I feel weak...', peckish: 'Tummy rumbles...', restless: 'Hmm, what to do?' };
   const SKIES = ['', 'Sunny day ahead!', 'Hot day ahead...', 'Cloudy day ahead', 'Rain expected today', 'Storm expected!', 'Snow expected!', 'Foggy day ahead'];
+  const LIVE = ['', 'Sunny outside!', 'So hot today...', 'Cloudy outside', 'It\'s raining!', 'Thunder outside!', 'It\'s snowing!', 'Foggy outside'];
   const LOOPS = [2, 2, 2, 2, 3, 4, 3, 2];                      // backdrop frames per weather
   const TRICKS = ['Blooming!', 'Peck peck peck!', 'Gulp! A fly!', 'Playing ball!', 'Wheee, sliding!',
                   'Blub blub...', 'Hyaaa!', 'GROAAAR!'];
@@ -86,6 +87,7 @@
   let arena = null, arenaUi = null, learnOff = false;
   let menu = null, sheet = 0, menuUntil = 0, confirm = null;
   let music = null, navOff = false;
+  let bye = null, phoneAt = 0, told = '', toldAt = 0, post = [], posted = 0;
   let sky = null, city = '', days = [], sunset = '', now = '', game = null, nav = null, navUi = null, gameUi = null, onPress = null, stale = 0, shade = 0, checkUi = null, leaving = null;
 
   page.module = DeviceRuntimeCore.Page({
@@ -229,6 +231,13 @@
           const sun = all.tideData && all.tideData.count > 0 && all.tideData.data[0].sunset;
           if (sun && typeof sun.hour === 'number') sunset = sun.hour + ':' + (sun.minute < 10 ? '0' : '') + sun.minute;
         } catch (e) {}
+        const p = Pet.skyNow(s, Date.now());                 // the phone app knows better, if it is there
+        if (p) {
+          k = p.k; now = p.t + '°'; sunset = p.s || sunset;
+          if (!city && p.c) s.city = Wild.hashText(p.c);
+          city = p.c || city;
+          if (p.d.length) days = p.d.map((d) => ({ k: d[0], high: d[1], low: d[2] }));
+        }
         const changed = k !== s.wx;
         s.wx = k;
         return changed;
@@ -305,8 +314,53 @@
         Link.start(APP_ID, hearSong);
         Link.send(APP_ID, 4, 'PP1|H~');
       }
+      // The phone app shows this pet and its album, but only shows them: everything it
+      // knows is sent from here, and nothing it sends can change the pet.
+      // P|version|where|stage|species|form|name|level|xp|xp needed|hp|wins|mood|act|item|walked|goal|
+      //   ill|night pet|born|weather|died|by whom|seconds to hatch|steps today
+      const sec = (t) => Math.floor(t / 1000);
+      function petLine(where) {
+        const m = Pet.mood(s, minute(), Date.now()), w = s.walk || { done: 0, goal: 0 };
+        return ['P', VERSION, where, s.stage, s.sp, s.form, s.name, s.lv, s.xp, s.lv >= 50 ? 0 : Pet.xpFor(s.lv), s.died ? 0 : Math.max(1, Math.round(100 - s.hurt)), s.wins,
+          m === 'idle' && Pet.hunch(s) || m, act ? act.name : '', act && act.item || '', w.done, w.goal, s.ill, s.night, sec(s.born), s.wx, sec(s.died), s.slain,
+          s.stage ? 0 : Math.max(0, sec(Pet.HATCH_MS - s.warm)), steps()].join('|');
+      }
+      const listening = () => Date.now() - phoneAt < 60000;
+      function tellPet(where, always) {
+        if (!listening()) return;
+        const line = petLine(where), key = line.split('|').filter((x, i) => [8, 15, 23, 24].indexOf(i) < 0).join('|');   // counters alone can wait
+        if (key === told && !always) return;
+        told = key; toldAt = frame;
+        Link.send(APP_ID, 4, 'PP1|' + line + '~');
+      }
+      // B|monsters|pet forms as in the save, then L|number|of|name|form|level|hours|wins|end per past pet.
+      function postBook() {
+        posted = frame;
+        post = ['B|' + s.dw + '|' + s.df].concat(s.hall.length ? s.hall.map((h, i) => ['L', i, s.hall.length, h.n, h.f, h.l, h.h, h.w, h.by].join('|')) : ['L|0|0']);
+      }
+      let bookKey = '';
+      function keepPhone() {
+        if (!listening()) return;
+        const key = s.dw + s.df + s.hall.length + s.born;
+        if (key !== bookKey || frame - posted > 400) { bookKey = key; postBook(); }
+        if (frame - toldAt >= 4) tellPet('home', frame % 30 === 0);
+        if (post.length && frame % 2) Link.send(APP_ID, 4, 'PP1|' + post.shift() + '~');
+      }
+      function hearPhone(f) {
+        if (f[0] !== 'W') return false;
+        if (!listening()) { told = ''; bookKey = ''; }      // it has just come: tell it everything
+        phoneAt = Date.now();
+        const was = s.sky, p = Pet.skyFrom(f, phoneAt), same = (a, b) => JSON.stringify([a.k, a.t, a.h, a.c, a.s, a.d]) === JSON.stringify([b.k, b.t, b.h, b.c, b.s, b.d]);
+        if (!was && !p) return true;
+        if (was && p && same(was, p) && Math.abs(was.at - p.at) < 600000) return true;
+        s.sky = p;
+        readSky();
+        persist(nav ? 600000 : 0);
+        return true;
+      }
       function hearSong(line) {
         const f = line.split('|');
+        if (hearPhone(f)) return;
         if (f[0] === 'N' && !navOff && !nav && !game && !arena && !(checkUi && checkUi.open)) { openNav(); return hearNav(line); }   // Maps is running
         if (f[0] !== 'M') return;
         if (f[1] !== '1' || f.length < 4) { music = null; return; }
@@ -403,12 +457,14 @@
         Link.start(APP_ID, hearNav);
         Link.send(APP_ID, 4, 'PP1|V~');
         s.nav = Date.now();
+        tellPet('nav');
         persist(600000);                                    // no reminder on the road
       }
 
       function hearNav(line) {
         if (!nav) return;
         const f = line.split('|');
+        if (hearPhone(f)) return;
         nav.at = Date.now();
         if (f[0] !== 'N' || f.length < 5) { nav.step = null; nav.key = ''; nav.far = -1; return; }
         nav.end = nav.at + GIVE_UP;
@@ -495,6 +551,7 @@
         const G = Games;
         const night = Pet.isDark(minute()), floor = [G.GROUND, G.TRACK, G.BELT][kind];
         menu = null; act = null; note = null;
+        tellPet('game');
         persist(600000);                                 // no reminder in the middle of a game
         game = G.create(kind, s.stage, Math.random);
         if (loop !== null) timer.stopTimer(loop);
@@ -613,7 +670,7 @@
         let hint = Pet.needs(s)[0] === 'danger' ? HINTS.danger : mood === 'sick' ? Pet.ILLS[s.ill] : HINTS[mood];
         if (mood === 'idle' && Pet.hunch(s)) hint = HINTS[Pet.hunch(s)];
         else if ((mood === 'idle' || mood === 'happy') && s.boss === 1 && frame % 40 >= 26) hint = 'Something big is out there';
-        else if ((mood === 'idle' || mood === 'happy') && s.wx && frame % 40 < 14) hint = Pet.enjoys(s) ? Pet.WEATHER[s.wx].name + ' today, yay!' : SKIES[s.wx];
+        else if ((mood === 'idle' || mood === 'happy') && s.wx && frame % 40 < 14) hint = Pet.enjoys(s) ? Pet.WEATHER[s.wx].name + ' today, yay!' : (Pet.skyNow(s, Date.now()) ? LIVE : SKIES)[s.wx];
         const need = mood === 'sick' || mood === 'hungry' || mood === 'walk';
         const song = music && !s.died ? music.pages[((frame - music.from) >> 3) % music.pages.length] : '';
         if (song && (!need || frame % 28 < 14)) hint = song;
@@ -684,7 +741,7 @@
         }
 
         const wx = s.wx || 1, still = wx < 4 || wx === 7;           // calm skies move slowly
-        const real = nowSky.length === 2 && !!s.wx && night === skyDark;
+        const real = nowSky.length === 2 && !!s.wx && night === skyDark && !Pet.skyNow(s, Date.now());
         if (real) nowSky.forEach((w, i) => show(w, !i || frame % 4 > 1));
         else nowSky.forEach((w) => show(w, false));
         if (!real) put(bg, { x: 0, y: SKY, w: 192, h: 192, src: 'w' + wx + (night ? 'n' : 'd') + (still ? frame >> 2 : frame) % LOOPS[wx] + '.png' });
@@ -730,6 +787,7 @@
         if (checkUi && checkUi.open && frame % 10 === 0) greet();
         if (checkUi && checkUi.open && frame % 3 === 0) showCheck();
         if (frame % 30 === 0 && !(checkUi && checkUi.open)) askSong();
+        if (!(checkUi && checkUi.open)) keepPhone();
         if (music && Date.now() - music.at > SONG_OLD) music = null;
         if (frame % 100 === 0 && readSky()) persist();
         const wasAlive = !s.died, was = s.stage, level = s.lv, last = s.last, walked = s.walk ? s.walk.done : 0;
@@ -755,6 +813,7 @@
       }
 
       s = load();
+      phoneAt = 0; told = ''; post = []; bye = () => { if (!nav) tellPet('bye'); };
       if (!s) s = Pet.create(Date.now());
       // Opened by a reminder: buzz, and close again if nobody reacts.
       const late = Date.now() - s.due;
@@ -778,6 +837,7 @@
     },
 
     onDestroy() {
+      if (s && bye) { try { bye(); } catch (e) {} }
       Link.stop();
       if (loop !== null) timer.stopTimer(loop);
       if (s) { s.risk = 0; if (nav) { s.nav = Date.now(); s.off = Math.round((nav.tick - nav.since) / 1000); } plan(s, minuteNow(), nav ? 600000 : 0); save(s); }

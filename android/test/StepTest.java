@@ -35,7 +35,42 @@ public class StepTest {
         eq(Wire.song("\u591c\u306b\u99c6\u3051\u308b", null), "M|1|\u591c\u306b\u99c6\u3051\u308b|");
         String far = new String(new char[80]).replace("\0", "\u591c");
         if (Wire.chunks(Wire.message(Wire.song(far, far)), 1, 247).size() != 1) throw new AssertionError("long song");
-        eq("" + Wire.asks(Wire.message("H")) + Wire.asks(Wire.message("V")) + (int) Wire.asks(Wire.message("OK v0")), "HV0");
+        Wire.Reader in = new Wire.Reader();
+        String told = "P|2.7.0|home|3|2|2|Iggy|22|12|47|88|7|idle|||0|0|1|0|1798000000|4|0||0|5123";
+        for (int size : new int[]{247, 60, 23}) for (String s : new String[]{"H", "V", told, "B|" + "0".repeat(64) + "|" + "2".repeat(80)}) {
+            String got = null;
+            for (byte[] b : Wire.chunks(Wire.message(s), 7, size)) { if (got != null) throw new AssertionError("early"); got = in.feed(b); }
+            eq(got, s);
+        }
+        java.util.List<byte[]> parts = Wire.chunks(Wire.message(told), 9, 60);
+        in.feed(parts.get(0));                               // a lost packet spoils only its own message
+        for (int i = 2; i < parts.size(); i++) if (in.feed(parts.get(i)) != null) throw new AssertionError("gap");
+        byte[] secret = Wire.chunks(Wire.message("H"), 9, 247).get(0).clone();
+        secret[1] |= 8;
+        for (byte[] junk : new byte[][]{null, {}, {3}, {3, 7, 0, 1, 0}, {4, 0, 1, 1, 0}, secret}) if (in.feed(junk) != null) throw new AssertionError("junk");
+        eq(in.feed(Wire.chunks(Wire.message("H"), 9, 247).get(0)), "H");
+
+        byte[] ask = Wire.chunks(Wire.message("H"), 9, 247).get(0);
+        in.feed(ask);
+        eq(Arrays.toString(in.receipt), "[4, 0, 9, 1, 0]");  // the same receipt band.py sends
+        ask[19] ^= 1;                                        // another app on the band
+        in.feed(ask);
+        eq("" + in.receipt, "null");
+        in.feed(secret);
+        eq("" + in.receipt, "null");
+
+        PetState s = PetState.read(told);
+        eq(s.name + s.formId() + " " + s.lv + " " + s.hp + " " + s.wx + " " + s.steps, "Iggy20 22 88 4 5123");
+        for (String bad : new String[]{null, "", "P", told + "|x", told.replace("|22|", "|99|"), told.replace("|home|3|2|", "|home|3|8|"), told.replace("|12|", "|x|")}) if (PetState.read(bad) != null) throw new AssertionError(bad);
+        eq("" + PetState.book("B|" + "0".repeat(64) + "|" + "2".repeat(80)) + PetState.book("B|1|2"), "truefalse");
+        eq("" + PetState.past("L|0|3|Basil|19|24|70|3|-") + PetState.past("L|0|3|Basil|80|24|70|3|-") + PetState.past("L|0|0"), "truefalsefalse");
+
+        for (String[] w : ways) if (!w[0].isEmpty() && !w[0].contains(",") && Wire.english(w[0]).equals(w[0])) throw new AssertionError("not English: " + w[0]);
+        eq(Wire.english("Belok kiri\n200 m lagi · Jl. Lagi"), "Turn left\n200 m left · Jl. Lagi");
+        eq("" + Sort.kind("TWC", 12, "Rain") + Sort.kind("TWC", 4, "") + Sort.kind("TWC", 38, "") + Sort.kind("TWC", 26, "") + Sort.kind("TWC", 11, "") + Sort.kind("TWC", 32, "") + Sort.kind("TWC", 20, ""), "4553417");
+        eq("" + Sort.kind("ACC", 12, "Hujan ringan") + Sort.kind("ACC", 1, "Partly cloudy") + Sort.kind("ACC", 1, "Cerah") + Sort.kind("TWC", 44, "Badai petir") + Sort.kind("X", 1, "?") + Sort.kind(null, 1, null), "431500");
+        eq(Sort.line(4, 27, 32, 5, "Tajur|Halang", "17:53", "5,32,24"), "W|4|27|32|5|Tajur Halang|17:53|5,32,24");
+        eq(Sort.line(0, 27, 32, 5, "A", "", ""), "W|0");
         StringBuilder hex = new StringBuilder();
         for (byte b : Wire.message("v0")) hex.append(String.format("%02x", b));
         eq(hex.toString(), "0101040014000000328b770000000000" + "5050317c76307e");      // exactly what the real band accepted

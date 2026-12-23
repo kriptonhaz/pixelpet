@@ -30,6 +30,17 @@ final class Wire {
         return ring && !t.contains("lurus") ? "O" : "S";
     }
 
+    private static final String[][] WORDS = {{"Belok tajam kiri", "Sharp left"}, {"Belok tajam kanan", "Sharp right"}, {"Belok kiri", "Turn left"}, {"Belok kanan", "Turn right"},
+            {"Agak ke kiri", "Slight left"}, {"Agak ke kanan", "Slight right"}, {"Ambil kiri", "Keep left"}, {"Ambil kanan", "Keep right"}, {"Putar balik kiri", "U-turn"}, {"Putar balik kanan", "U-turn"},
+            {"Putar balik", "U-turn"}, {"Lurus", "Go straight"}, {"Mulai jalan", "Start"}, {"Gabung jalur", "Merge"}, {"Keluar bundaran", "Leave roundabout"}, {"Bundaran", "Roundabout"},
+            {"Sampai tujuan", "Arrived"}, {"Tujuan di kiri", "On your left"}, {"Tujuan di kanan", "On your right"}, {"Ikuti Maps", "Follow Maps"}};
+
+    /** For people to read. Turns are kept in Indonesian inside, which is also what the band expects. */
+    static String english(String s) {
+        for (String[] w : WORDS) if (s.startsWith(w[0])) { s = w[1] + s.substring(w[0].length()); break; }
+        return s.replaceFirst("( k?m) lagi", "$1 left");
+    }
+
     /** One byte per letter, without the characters that separate fields. */
     static String clean(String s, int max) {
         String t = Normalizer.normalize(s, Normalizer.Form.NFKD).replaceAll("\\p{M}", "").replaceAll("[|~]", " ").replaceAll("[^\\x20-\\x7e]", "").trim();
@@ -44,10 +55,42 @@ final class Wire {
         return t.length() > max ? t.substring(0, max - 2).trim() + ".." : t;
     }
 
-    /** What the band asked for in this packet: 'V' directions, 'H' the song, 0 nothing. */
-    static char asks(byte[] packet) {
-        String s = new String(packet, StandardCharsets.ISO_8859_1);
-        return s.contains("PP1|V~") ? 'V' : s.contains("PP1|H~") ? 'H' : 0;
+    /**
+     * Puts the packets of the band together again and finds our text in them:
+     * V asks for directions, H for the song and the weather, P, B and L tell about the pet.
+     */
+    static final class Reader {
+        private final ByteArrayOutputStream got = new ByteArrayOutputStream();
+        private int handle = -1, next;
+        private boolean ours;
+        /** Receipt for the last packet, or null. Without one the band waits five seconds before it sends the next message. */
+        byte[] receipt;
+
+        /** Only PixelPet's own messages: everything else is for Mi Fitness to answer. */
+        private static boolean from(byte[] b) {
+            if (b.length < 23 || (b[9] & 0xff) != ENDPOINT || b[10] != 0) return false;
+            for (int i = 0; i < 4; i++) if (b[19 + i] != (byte) (APP >>> 8 * i)) return false;
+            return true;
+        }
+
+        /** The text once it is complete, otherwise null. Other traffic of the band gives null as well. */
+        String feed(byte[] b) {
+            receipt = null;
+            if (b == null || b.length < 5 || b[0] != 3) return null;
+            boolean first = (b[1] & 1) != 0, last = (b[1] & 2) != 0;
+            if ((b[1] & 8) != 0) { handle = -1; return null; }                    // encrypted: for Mi Fitness only
+            if (first) { got.reset(); handle = b[3]; next = b[4]; ours = from(b); }
+            if (b[3] != handle || b[4] != next || got.size() > 4096) { handle = -1; return null; }
+            next = (byte) (next + 1);
+            if (ours && (b[1] & 4) != 0) receipt = new byte[]{4, 0, b[3], 1, b[4]};
+            int skip = first ? 11 : 5;
+            if (b.length > skip) got.write(b, skip, b.length - skip);
+            if (!last) return null;
+            handle = -1;
+            String s = new String(got.toByteArray(), StandardCharsets.ISO_8859_1);
+            int from = s.indexOf("PP1|"), to = s.indexOf('~', from);
+            return from < 0 || to < 0 ? null : s.substring(from + 4, to);
+        }
     }
 
     static byte[] message(String line) {

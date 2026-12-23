@@ -33,6 +33,7 @@ public class MapsListener extends NotificationListenerService {
         if (songs == null) songs = new Songs(this); else songs.stop();
         songs.start();
         Sender.prefs(this).registerOnSharedPreferenceChangeListener(switches);
+        Band.of(this).listen(false, true);
         for (StatusBarNotification n : getActiveNotifications()) onNotificationPosted(n);
     }
 
@@ -46,7 +47,7 @@ public class MapsListener extends NotificationListenerService {
         if (!way.isEmpty()) s.turn = way;                    // the picture beats words such as street names
         if (s.metres < 0 && s.turn.isEmpty()) s = null;      // some other Maps notification
         // Kept for the app's own screen, to see what Maps wrote when something is misread.
-        Sender.prefs(this).edit().putString("raw", String.join("\n", lines) + "\nPanah: " + arrow.note).putString("read", s == null ? "-" : s.title() + "\n" + s.detail()).apply();
+        Sender.prefs(this).edit().putString("raw", String.join("\n", lines) + "\nArrow: " + arrow.note).putString("read", s == null ? "-" : s.title() + "\n" + s.detail()).apply();
         if (s == null) return;
         active = n.getKey();
         direct(s);
@@ -85,6 +86,7 @@ public class MapsListener extends NotificationListenerService {
     };
 
     @Override public void onListenerDisconnected() {
+        Band.of(this).listen(false, false);
         quiet();
         Sender.prefs(this).unregisterOnSharedPreferenceChangeListener(switches);
         if (songs != null) songs.stop();

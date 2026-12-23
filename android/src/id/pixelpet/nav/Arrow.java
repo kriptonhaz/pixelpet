@@ -47,7 +47,7 @@ final class Arrow {
             for (String[] n : NAMES) add(m, maps, "maneuver_" + n[0], n[1]);
             for (String[] n : RAMP) for (String r : new String[]{"on", "off"}) add(m, maps, "maneuver_" + r + "_ramp_" + n[0], n[1]);
             for (String[] n : RING) for (String r : new String[]{"cw", "ccw"}) add(m, maps, "maneuver_roundabout_enter_and_exit_" + r + "_" + n[0], n[1]);
-        } catch (Exception e) { note = "gambar Maps tidak terbaca"; }
+        } catch (Exception e) { note = "Maps pictures not readable"; }
     }
 
     int count() { return shapes.size(); }
@@ -66,7 +66,7 @@ final class Arrow {
         Icon icon = n.getLargeIcon();
         int[] s = null;
         try { s = icon == null ? null : shape(icon.loadDrawable(c)); } catch (RuntimeException e) { /* unreadable */ }
-        if (s == null) { note = "tanpa panah"; return ""; }
+        if (s == null) { note = "no arrow"; return ""; }
         int best = -1;
         double top = 0;
         double[] score = new double[shapes.size()];
@@ -127,6 +127,6 @@ final class Arrow {
             double a = alike(shapes.get(i), shapes.get(j));
             if (!way(labels.get(i)).equals(way(labels.get(j))) && a > 1 - APART) bad.append(labels.get(i)).append(" = ").append(labels.get(j)).append(' ').append(Math.round(a * 100)).append("%\n");
         }
-        return shapes.size() + " panah\n" + bad;
+        return shapes.size() + " arrows\n" + bad;
     }
 }

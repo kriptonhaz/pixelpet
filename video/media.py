@@ -78,6 +78,7 @@ def sprites():
 def job(n): return clip(n) if n not in ('backdrop','sprites') else (globals()[n](),n)
 if __name__=='__main__':
     OUT.mkdir(exist_ok=True)
-    todo=['battle','evolve','hatch','feed','meds','fly','jump','catch','rain','forecast','night','quests','nav','backdrop','sprites']
+    for f in (HERE/'phone').glob('*.mp4'): (OUT/f.name).write_bytes(f.read_bytes())     # filmed from the phone app
+    todo=['battle','evolve','hatch','feed','meds','fly','jump','catch','rain','forecast','night','quests','nav','sync','backdrop','sprites']
     with ProcessPoolExecutor(4) as pool:
         for r in pool.map(job,todo): print(*r,flush=True)

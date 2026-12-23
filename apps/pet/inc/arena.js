@@ -142,6 +142,7 @@
       // --- who is there ---
       function openWild() {
         openArena();
+        tellPet('battle');
         buzz(STRONG);
         arena.next = () => meet(s.boss === 1);
       }
@@ -394,7 +395,7 @@
         [0, 1, 2].forEach((i) => {
           const d = three[i];
           if (!d) { put(u.day[i], { text: '' }); return show(u.day[i], false); }
-          imgAt(u.grid[i], left + i * 64 + 4, 80, 56, 56, 'b_w' + Pet.weather(d.index, d.high) + '.png');
+          imgAt(u.grid[i], left + i * 64 + 4, 80, 56, 56, 'b_w' + (d.k ? Pet.heat(d.k, d.high) : Pet.weather(d.index, d.high)) + '.png');
           put(u.day[i], { x: left + i * 64, y: 140, w: 64, h: 44, text: (from + i ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(today() + from + i + 4) % 7] : 'Today') + '\n' + d.low + '/' + d.high + '°' });
           show(u.day[i], true);
         });

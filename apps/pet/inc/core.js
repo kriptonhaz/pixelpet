@@ -76,10 +76,19 @@ const Pet = (() => {
 
   const clamp = (n) => Math.max(0, Math.min(100, n));
 
-  function weather(index, high) {
-    const k = FORECAST[index] || 0;
-    return (k === 1 || k === 3) && high >= HOT && high < 60 ? 2 : k;
+  const heat = (k, high) => (k === 1 || k === 3) && high >= HOT && high < 60 ? 2 : k;
+  const weather = (index, high) => heat(FORECAST[index] || 0, high);
+
+  // Weather sent by the phone app: W|kind|now|high|minutes old|town|sunset|kind,high,low;...
+  // Kept in the save as { k, t, h, c, s, d, at }. W|0 means: use the band's own.
+  const SKY_OLD = 3 * 3600000;
+  function skyFrom(f, now) {
+    const n = f.slice(1, 5).map(Number), ok = (k) => k >= 1 && k <= 7 && k % 1 === 0;
+    if (f.length < 8 || !ok(n[0]) || !n.every(isFinite)) return null;
+    const d = f[7].split(';').map((x) => x.split(',').map(Number)).filter((x) => x.length === 3 && ok(x[0]) && x.every(isFinite)).slice(0, 7);
+    return { k: heat(n[0], n[2]), t: n[1], h: n[2], c: f[5].slice(0, 20), s: f[6].slice(0, 5), d, at: now - Math.max(0, n[3]) * 60000 };
   }
+  const skyNow = (s, now) => s.sky && Math.abs(now - s.sky.at) < SKY_OLD ? s.sky : null;
 
   function enjoys(s) { return (WEATHER[s.wx].enjoy || []).indexOf(s.sp) >= 0; }
 
@@ -142,6 +151,7 @@ const Pet = (() => {
       if (s.stage > 0) [0, 1, s.form].forEach((f) => { if (f <= s.form) own(s, f); });
     }
     delete s.want;
+    if (!s.sky || !WEATHER[s.sky.k] || typeof s.sky.at !== 'number' || !Array.isArray(s.sky.d)) s.sky = null;
     // Yours rather than the pet's: spare eggs (species), past pets, today's quests.
     if (!Array.isArray(s.eggs) || s.eggs.length > EGGS || !s.eggs.every((e) => !!SPECIES[e])) s.eggs = [];
     if (!Array.isArray(s.hall) || !s.hall.every((h) => h && typeof h.n === 'string' && !!FORMS[h.f])) s.hall = [];
@@ -198,7 +208,7 @@ const Pet = (() => {
   // number pick. gift: a skill of a pet that died, known from birth.
   function reborn(s, now, pick, gift) {
     const sp = pick > 0 ? s.eggs[pick - 1] : undefined, next = create(now, sp);
-    ['n', 'mute', 'alarm', 'dw', 'df', 'kills', 'city', 'spot', 'week', 'trek', 'boss', 'tread', 'hi', 'crash', 'kept', 'off', 'eggs', 'hall', 'task'].forEach((k) => { next[k] = s[k]; });
+    ['n', 'mute', 'alarm', 'dw', 'df', 'kills', 'city', 'spot', 'week', 'trek', 'boss', 'tread', 'hi', 'crash', 'kept', 'off', 'sky', 'eggs', 'hall', 'task'].forEach((k) => { next[k] = s[k]; });
     if (sp !== undefined) next.eggs = s.eggs.filter((e, i) => i !== pick - 1);
     if (s.stage > 0) {
       next.hall = s.hall.concat([{ n: s.name, f: formId(s.sp, s.form), l: s.lv, h: Math.floor(((s.died || now) - s.born) / 3600000), w: s.wins, by: s.died ? s.slain || '-' : '' }]);
@@ -448,6 +458,6 @@ const Pet = (() => {
       && s.stage >= 0 && s.stage <= 3 && (s.stage === 0 ? s.form === 0 : s.stage === Math.min(3, s.form + 1));
   }
 
-  return { EGGS, findEgg, reborn, FORMS, xpFor, gain, mark, random, clamp, HATCH_MS, SPECIES, FOODS, MEDS, ILLS, WEATHER, FORECAST, weather, enjoys, canPlay, played, hunch, create, advance, warm, feed, cure, rename, toggleWalk, stepsNow, mood, needs, nextAlert, health,
+  return { EGGS, findEgg, reborn, FORMS, xpFor, gain, mark, random, clamp, HATCH_MS, SPECIES, FOODS, MEDS, ILLS, WEATHER, FORECAST, weather, heat, skyFrom, skyNow, enjoys, canPlay, played, hunch, create, advance, warm, feed, cure, rename, toggleWalk, stepsNow, mood, needs, nextAlert, health,
            formId, isNight, isDark, bedtime, wake, upgrade, valid };
 })();

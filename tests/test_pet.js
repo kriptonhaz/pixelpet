@@ -280,6 +280,32 @@ weather = null; fresh(1, 3); assert.equal(saved().wx, 0); tap('b_w0'); run(2); h
   msg('M|1|'); run(1); assert(!srcs(8).has('note.png')); msg('N|L|5|a|b'); assert(lit === 600, 'opens by itself'); run(1); has('5 m'); press('Exit'); run(2); assert(lit === 60); msg('N|L|5|a|b'); run(1); has('Play'); msg('M|1|A|B'); assert(srcs(3).has('note.png')); msg('M|0'); assert(!srcs(8).has('note.png'));
   msg('M|1|A|B'); run(130); assert(!srcs(8).has('note.png'), 'silent phone'); msg('M|1|A|B'); tap('b_more'); run(1); assert(texts().includes('Navigate')); press('Navigate'); run(2); press('Exit'); run(2);
   fresh(0, 0); msg('M|1|A|B'); assert(seen(40).has('A')); page.onDestroy(); assert(!bleRx); open(); run(1); }
+{ // the phone app: gets the pet and the album, gives the weather, changes nothing else
+  const msg = x => { const m = Buffer.from('\x01\x01\x04\x00PP1|' + x + '~', 'latin1'); bleRx(0, m.buffer.slice(m.byteOffset, m.byteOffset + m.length), m.length); };
+  const sent = k => bleTx.map(b => Buffer.from(b).toString('latin1')).filter(b => b.includes('PP1|' + k + '|')).map(b => b.slice(b.indexOf('PP1|') + 4, b.lastIndexOf('~')).split('|'));
+  const sky = () => widgets.filter(w => w.visible && /^w\d/.test(w.p.src || '')).map(w => w.p.src[1]);
+  bleTx = []; fresh(3, 2); run(100); assert.equal(sent('P').length + sent('B').length, 0, 'silent without the phone app');
+  const before = saved(); msg('W|0'); run(12);
+  { const p = sent('P')[0], s = saved(); assert.equal(p.length, 25); assert.deepEqual([p[1], p[2], +p[3], +p[4], +p[5], p[6], +p[7]], ['2.7.0', 'home', s.stage, s.sp, s.form, s.name, s.lv]); assert.equal(+p[9], Pet.xpFor(s.lv));
+    const b = sent('B')[0]; assert.equal(b[1], s.dw); assert.equal(b[2], s.df); assert.equal(sent('L').length, Math.max(1, s.hall.length)); assert.equal(+sent('L')[0][2], s.hall.length); }
+  assert(bleTx.every(b => b.length < 230), 'each message fits one packet'); assert.equal(saved().sky, null);
+  bleTx = []; run(60); msg('W|0'); assert(sent('P').length >= 2 && sent('P').length < 14, 'heartbeat ' + sent('P').length); assert.equal(sent('B').length, 0);
+  bleTx = []; tap('b_nasi'); run(1); tap('b_apel'); run(5); assert(sent('P').some(p => ['eat', 'yum', 'refuse'].includes(p[13]) && p[14] === 'apel'), 'shows what it eats'); run(40);
+  // weather of the phone: sky, words, forecast, and back
+  msg('W|4|27|32|10|Mapleton|17:53|5,32,24;4,31,23;3,30,24;1,34,25'); run(2); assert(sky().includes('4') && !sky().some(k => k !== '4'), sky().join()); assert.equal(saved().wx, 4); assert.equal(saved().sky.c, 'Mapleton');
+  { const words = new Set(); for (let i = 0; i < 45; i++) { run(1); texts().forEach(x => words.add(x)); } assert(['It\'s raining!', 'Rain today, yay!'].some(x => words.has(x)), [...words].join()); }
+  press('Forecast'); run(3); has('Mapleton'); has('27°'); has('24/32°'); has('Sunset 17:53'); shot('90_ramalan'); press('Next'); run(2); has('25/34°'); assert(widgets.some(w => w.visible && w.p.src === 'b_w2.png'), 'hot day'); press('Close'); run(3);
+  { const n = saved().n; msg('W|4|27|32|10|Mapleton|17:53|5,32,24;4,31,23;3,30,24;1,34,25'); run(1); assert.equal(saved().n, n, 'the same weather is not saved again'); }
+  page.onDestroy(); open(); run(1); assert(sky().includes('4'), 'known at once next time');
+  for (const bad of ['W|9|1|1|1|a|b|', 'W|4', 'W|x|1|2|3|a|b|c']) { msg(bad); run(1); assert(Pet.valid(saved())); assert.equal(saved().sky, null); }
+  msg('W|5|27|32|0|A|17:53|'); run(1); assert.equal(saved().wx, 5); page.onDestroy(); now += 4 * H; open(); run(1); assert.notEqual(saved().wx, 5, 'old weather is dropped');
+  // directions stay while weather arrives; a walk, a game and the end are reported
+  msg('W|0'); run(3); bleTx = []; tap('b_more'); run(1); press('Navigate'); run(1); assert(sent('P').some(p => p[2] === 'nav')); msg('N|L|850|Belok kiri|Jl. A'); msg('W|4|27|32|10|K|17:53|'); run(1); has('850 m'); press('Exit'); run(6); assert.equal(sent('P').pop()[2], 'home');
+  bleTx = []; page.onDestroy(); assert.equal(sent('P').pop()[2], 'bye'); open(); run(2);
+  edit(s => { s.hall = [0, 1, 2].map(i => ({ n: 'Basil' + i, f: 10 + i, l: 20, h: 70, w: 3, by: '-' })); }); bleTx = []; msg('W|0'); run(16); assert.deepEqual(sent('L').map(l => l[3]), ['Basil0', 'Basil1', 'Basil2']);
+  // nothing the phone says can touch the pet
+  const care = s => JSON.stringify([s.food, s.fun, s.lv, s.xp, s.name, s.form, s.dw, s.df, s.wins]), was = care(saved());
+  for (const x of ['P|2.7.0|home|3|7|8|Hack|50', 'B|' + '2'.repeat(64) + '|' + '2'.repeat(80), 'L|0|1|x|1|1|1|1|', 'F|1', 'K|1']) msg(x); page.onDestroy(); assert.equal(care(saved()), was); open(); run(1); }
 // games: bots play each one on the real page, then exit, replay and records
 for (let k = 0; k < 3; k++) {
   fresh([7, 1, 3][k], [3, 2, 3][k], { food: 60, fun: 40 }); const count = widgets.length; tap('b_play'); run(1); if (!k) shot('60_menu'); tap(['b_fly', 'b_run', 'b_catch'][k]); assert.equal(widgets.filter(w => w.p.text === 'Exit').length, 1);
@@ -337,7 +363,7 @@ fresh(2, 2, { sick: 1 }); tap('b_play'); has('Needs medicine'); run(9);
   sheet('Status', 'Florabel Lv 22'); has('XP 7 / 47'); has('HP 7'); has('1 win'); shot('f0_status'); btn('Skills'); run(1); has('Leaf Lash (leaf)'); has('Never misses'); shot('f1_skills'); btn('Back'); run(1); has('Florabel'); close();
   sheet('Quests', 'New ones every day'); shot('f2_quests'); assert.equal(saved().task.list.length, 3); close();
   sheet('Hall', '1 / 2'); has('Axo'); has('Died of neglect'); has('Lived 5 h'); btn('Next'); run(1); has('Mochi'); has('Lived 1 d'); has('Fell to Rocolith'); shot('f3_hall'); close();
-  sheet('About', 'Version 2.6.0'); has('kriptonhaz'); shot('f4_about'); close();
+  sheet('About', 'Version 2.7.0'); has('kriptonhaz'); shot('f4_about'); close();
   sheet('Eggs', '4 / 8 in the bag'); has('Surprise egg'); const cells = () => widgets.filter(w => w.visible && w.p.w === 64 && w.p.h === 64 && w.type === 'IMG'); assert.equal(cells().length, 5); cells()[2].click(); run(1); has('Legendary egg'); shot('f5_eggs'); close(); assert.equal(saved().pick, 2);
   // quests: progress from the page itself, reward, message
   edit(s => { s.task = { day: s.task.day, list: [{ k: 'steps', n: 100, e: 0, p: 90, d: 0 }, { k: 'love', n: 1, e: 0, p: 0, d: 0 }, { k: 'win', n: 2, e: 0, p: 0, d: 0 }], egg: 0, say: '' }; s.taste = '222222222222'; s.food = 40; s.xp = 0; });

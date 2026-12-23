@@ -2,6 +2,7 @@ package id.pixelpet.nav;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCallback;
@@ -9,7 +10,10 @@ import android.bluetooth.BluetoothGattCharacteristic;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
@@ -34,11 +38,14 @@ final class Band extends BluetoothGattCallback {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
     private BluetoothGatt gatt;
-    private BluetoothGattCharacteristic out;
+    private BluetoothGattCharacteristic out, in;
+    private final ArrayDeque<byte[]> receipts = new ArrayDeque<>();
     private boolean busy;
     private int mtu = 23, handle = 0x80, sent;
     private long since;
-    private final String[] next = new String[2];           // not sent yet: directions, song
+    private final String[] next = new String[3];           // not sent yet: directions, song, weather
+    private final Wire.Reader reader = new Wire.Reader();
+    private boolean screen, service;                       // who wants to hear the band
     private String line, song;                             // directions are repeated until stop()
     private int slot;
     private String sending;
@@ -46,7 +53,36 @@ final class Band extends BluetoothGattCallback {
     private final Runnable close = this::shut;
     private final Runnable watch = this::watch;
 
-    private Band(Context c) { this.c = c.getApplicationContext(); }
+    private Band(Context c) {
+        this.c = c.getApplicationContext();
+        IntentFilter f = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+        f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+        f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        this.c.registerReceiver(changes, f);
+    }
+
+    /**
+     * Switching Bluetooth off ends every link without telling onConnectionStateChange, and a
+     * link from before never works again. So a dead link is dropped here, and a new one made
+     * once Mi Fitness has logged in to the band.
+     */
+    private final BroadcastReceiver changes = new BroadcastReceiver() {
+        @Override public void onReceive(Context x, Intent i) {
+            String what = String.valueOf(i.getAction());
+            if (what.equals(Intent.ACTION_USER_PRESENT)) { again(1000); return; }
+            if (what.equals(BluetoothAdapter.ACTION_STATE_CHANGED)) {
+                int state = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0);
+                if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) { shut(); say("Bluetooth is off."); }
+                return;
+            }
+            BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (!allowed(c) || d == null || d.getName() == null || !d.getName().contains("Band 7")) return;
+            shut();
+            if (what.equals(BluetoothDevice.ACTION_ACL_CONNECTED)) { say("Band found, waiting for Mi Fitness..."); again(8000); }
+            else say("Band not connected. Open Mi Fitness first.");
+        }
+    };
 
     static Band of(Context c) { if (only == null) only = new Band(c); return only; }
 
@@ -70,9 +106,26 @@ final class Band extends BluetoothGattCallback {
         rest();
     }
 
+    /** Listening costs next to nothing: it shares the link and only the band talks. */
+    void listen(boolean fromScreen, boolean on) {
+        if (fromScreen) screen = on; else service = on;
+        h.removeCallbacks(watch);
+        if (on) { h.removeCallbacks(close); if (gatt == null) open(); h.postDelayed(watch, WATCH_MS); } else rest();
+    }
+
+    /** The directions on the band now, or nothing. */
+    String showing() { return line == null ? "" : line; }
+
+    void tellSky() { Sky.line(c, s -> { if (gatt != null) push(2, s); }); }
+
+    boolean linked() { return gatt != null && out != null; }
+
+    /** Mi Fitness is back in touch with the band, or the phone was picked up. */
+    void again(long wait) { h.postDelayed(() -> { if (gatt == null && (screen || service || line != null || song != null)) open(); }, wait); }
+
     private void rest() {
         h.removeCallbacks(close);
-        if (line == null && song == null) h.postDelayed(close, 3000);
+        if (line == null && song == null && !screen && !service) h.postDelayed(close, 3000);
     }
 
     /**
@@ -89,22 +142,26 @@ final class Band extends BluetoothGattCallback {
     }
 
     private void watch() {
-        if (song == null) return;
-        if (!Sender.prefs(c).getBoolean("hears", false)) push(1, song);
+        if (song == null && !screen && !service) return;
+        if (song != null && !Sender.prefs(c).getBoolean("hears", false)) push(1, song);
         else if (gatt == null) open();                       // the band was out of reach: listen again
         h.postDelayed(watch, WATCH_MS);
     }
 
     @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic ch) {
         byte[] v = ch.getValue();
-        char ask = v == null ? 0 : Wire.asks(v);
-        if (ask == 0) return;
         h.post(() -> {
             if (g != gatt) return;
+            String text = reader.feed(v);
+            if (reader.receipt != null) { receipts.add(reader.receipt); pump(); }
+            if (text == null) return;
             if (!Sender.prefs(c).getBoolean("hears", false)) Sender.prefs(c).edit().putBoolean("hears", true).apply();
-            Log.i("PixelPetNav", "Jam bertanya: " + ask);
-            if (ask == 'V' && line != null) push(0, line);
-            if (ask == 'H' && song != null) push(1, song);
+            Log.i("PixelPetNav", "Band: " + text.split("\\|", 2)[0]);
+            if (text.equals("V") && line != null) push(0, line);
+            else if (text.equals("H")) {
+                if (song != null) push(1, song);
+                Sky.line(c, s -> push(2, s));
+            } else PetStore.hear(c, text);
         });
     }
 
@@ -122,31 +179,43 @@ final class Band extends BluetoothGattCallback {
     }
 
     private void open() {
-        if (!allowed(c)) { say("Izin Bluetooth belum diberikan."); return; }
+        if (!allowed(c)) { say("Bluetooth is not allowed yet."); return; }
         BluetoothManager m = c.getSystemService(BluetoothManager.class);
-        if (m.getAdapter() == null || !m.getAdapter().isEnabled()) { say("Bluetooth HP mati."); return; }
+        if (m.getAdapter() == null || !m.getAdapter().isEnabled()) { say("Bluetooth is off."); return; }
         for (BluetoothDevice d : m.getConnectedDevices(BluetoothProfile.GATT)) {
             String name = d.getName();
             if (name == null || !name.contains("Band 7")) continue;
-            say("Menghubungi jam...");
+            say("Connecting to the band...");
             since = System.currentTimeMillis();
             gatt = d.connectGatt(c, false, this, BluetoothDevice.TRANSPORT_LE);
             return;
         }
-        say("Jam tidak tersambung. Buka Mi Fitness dulu.");
+        say("Band not connected. Open Mi Fitness first.");
     }
 
+    private int refused;
+
     private void shut() {
+        refused = 0;
         BluetoothGatt g = gatt;
-        gatt = null; out = null; busy = false;
+        gatt = null; out = null; in = null; busy = false; next[2] = null;
         queue.clear();
+        receipts.clear();
         if (g != null) { try { g.disconnect(); g.close(); } catch (RuntimeException e) { Log.w("PixelPetNav", e); } }
     }
 
     private void pump() {
         if (gatt == null || out == null || busy) return;
+        if (!receipts.isEmpty() && in != null) {
+            in.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+            in.setValue(receipts.peek());
+            busy = gatt.writeCharacteristic(in);
+            if (busy) { receipts.poll(); since = System.currentTimeMillis(); return; }
+            if (++refused < 20) { h.postDelayed(this::pump, 50); return; }
+            receipts.clear();                                // the band goes on without them, only slower
+        }
         if (queue.isEmpty()) {
-            slot = next[0] != null ? 0 : 1;
+            slot = next[0] != null ? 0 : next[1] != null ? 1 : 2;
             if (next[slot] == null) return;
             sending = next[slot];
             handle = 0x80 | (handle + 1 & 0x7f);
@@ -158,19 +227,22 @@ final class Band extends BluetoothGattCallback {
         out.setValue(b);
         busy = true;
         since = System.currentTimeMillis();
-        if (!gatt.writeCharacteristic(out)) {                // the radio is busy: start this message over
-            busy = false;
-            queue.clear();
-            if (next[slot] == null) next[slot] = sending;
-            h.postDelayed(this::pump, 300);
-        }
+        if (gatt.writeCharacteristic(out)) { refused = 0; return; }
+        busy = false;                                        // the radio is busy: start this message over
+        queue.clear();
+        if (next[slot] == null) next[slot] = sending;
+        if (++refused < 20) { h.postDelayed(this::pump, 300); return; }
+        String[] keep = next.clone();                        // six seconds of that is a dead link
+        shut();
+        System.arraycopy(keep, 0, next, 0, keep.length);
+        open();
     }
 
     @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
         h.post(() -> {
             if (g != gatt) return;
             if (state == BluetoothProfile.STATE_CONNECTED) g.discoverServices();
-            else { shut(); say("Sambungan ke jam putus (" + status + ")."); }
+            else { shut(); say("Lost the band (" + status + ")."); }
         });
     }
 
@@ -179,8 +251,9 @@ final class Band extends BluetoothGattCallback {
             if (g != gatt) return;
             BluetoothGattCharacteristic found = null;
             for (BluetoothGattService s : g.getServices()) if (s.getCharacteristic(WRITE) != null) found = s.getCharacteristic(WRITE);
-            if (found == null) { shut(); say("Jam tidak punya saluran pesan (" + status + ")."); return; }
-            BluetoothGattCharacteristic ready = found, in = found.getService().getCharacteristic(READ);
+            if (found == null) { shut(); say("The band has no message channel (" + status + ")."); return; }
+            BluetoothGattCharacteristic ready = found;
+            in = found.getService().getCharacteristic(READ);
             // Mi Fitness has already switched these messages on; this only lets us listen too.
             if (in != null) g.setCharacteristicNotification(in, true);
             Runnable go = () -> { if (g == gatt && out == null) { out = ready; pump(); } };
@@ -204,8 +277,9 @@ final class Band extends BluetoothGattCallback {
         h.post(() -> {
             if (g != gatt) return;
             busy = false;
-            if (status != BluetoothGatt.GATT_SUCCESS) { shut(); say("Jam menolak pesan (" + status + ")."); return; }
-            if (queue.isEmpty()) say("Terkirim ke jam: " + ++sent + " pesan, mtu " + mtu + ".");
+            if (status != BluetoothGatt.GATT_SUCCESS) { shut(); say("The band refused a message (" + status + ")."); return; }
+            refused = 0;
+            if (ch == out && queue.isEmpty()) say("Sent to the band: " + ++sent + ", mtu " + mtu + ".");
             pump();
         });
     }

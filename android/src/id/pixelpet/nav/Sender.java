@@ -16,7 +16,7 @@ final class Sender {
 
     static void send(Context c, Step s) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "Petunjuk arah", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "Directions", NotificationManager.IMPORTANCE_DEFAULT);
         ch.setSound(null, null);
         nm.createNotificationChannel(ch);
         String pet = prefs(c).getString("name", "").trim();
@@ -24,8 +24,8 @@ final class Sender {
         last = last == 100 ? 101 : 100;                    // a new id, so it counts as a new message
         nm.notify(last, new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(Icon.createWithResource(c, R.drawable.small))
-                .setContentTitle((pet.isEmpty() ? "" : pet + ": ") + s.title())
-                .setContentText(s.detail()).setCategory(Notification.CATEGORY_MESSAGE)
+                .setContentTitle((pet.isEmpty() ? "" : pet + ": ") + Wire.english(s.title()))
+                .setContentText(Wire.english(s.detail())).setCategory(Notification.CATEGORY_MESSAGE)
                 .setAutoCancel(true).build());
     }
 

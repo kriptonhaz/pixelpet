@@ -1,8 +1,8 @@
-"""The tune of the video, made here from square waves, a triangle and noise: 84 s at 120 beats a minute."""
+"""The tune of the video, made here from square waves, a triangle and noise: 94 s at 120 beats a minute."""
 import wave
 from pathlib import Path
 import numpy as np
-R=44100; T=84; mix=np.zeros((T*R+R,2)); rnd=np.random.default_rng(5)
+R=44100; T=94; mix=np.zeros((T*R+R,2)); rnd=np.random.default_rng(5)
 N=dict(C=0,D=2,E=4,F=5,G=7,A=9,B=11)
 def hz(n): k=N[n[0]]+(n[1]=='#'); return 440*2**((k-9)/12+int(n[-1])-4)
 def put(t,s,v,pan=0):
@@ -23,7 +23,7 @@ HOOK=[['E5','G5','C6','G5','A5','G5','E5',''],['D5','G5','B5','G5','A5','G5','D5
 FIGHT=[['A5','','A5','C6','B5','A5','E5',''],['F5','','F5','A5','G5','F5','C5',''],['D5','F5','A5','F5','D5','F5','A5','D6'],['E5','G#5','B5','G#5','E5','B4','E5','G#5']]
 bars=T//2
 for b in range(bars):
-    t=b*2; fight=20<=t<38; build=38<=t<43; end=t>=78
+    t=b*2; fight=20<=t<38; build=38<=t<43; end=t>=88
     prog=dark if fight or build else soft if 62<=t<70 else happy; k=b%4; c=prog[k]
     for i in range(16):                                           # arpeggio
         put(t+i*.125,pulse(hz(CH[c][[0,1,2,3,2,1,2,3][i%8]]),.14,.5 if fight else .25,14),.05 if not end else .035,.35*(-1)**i)
@@ -41,8 +41,8 @@ for b in range(bars):
 for i in range(40): put(38.4+4.6*(1-(1-i/40)**1.6),pulse(hz('A4')*2**(i/30),.1,.5,12),.045+.001*i)   # the pet flickers ever faster
 put(42.4,sweep(180,1500,.6),.05); put(43,noise(1.2,4,6),.22)
 for i,n in enumerate(('C5','E5','G5','C6','E6','G6')): put(43+i*.09,pulse(hz(n),1.1,.25,2.4),.09,(-.4,.4)[i%2])
-for t in (6,14,20,46,54,62,70,78): put(t-.22,sweep(260,900,.2),.022); put(t,noise(.35,11,8),.12)
+for t in (6,14,20,46,54,62,70,80,88): put(t-.22,sweep(260,900,.2),.022); put(t,noise(.35,11,8),.12)
 for t in (6.4,8.4,10.4,14.4,15,15.6,62.4,63,63.6): put(t,pulse(hz('C6'),.1,.25,20),.05); put(t+.06,pulse(hz('G6'),.14,.25,16),.05)
-for i,n in enumerate(('C5','G5','C6','E6')): put(82+i*.12,pulse(hz(n),1.6,.25,2),.07)
+for i,n in enumerate(('C5','G5','C6','E6')): put(92+i*.12,pulse(hz(n),1.6,.25,2),.07)
 mix=mix[:T*R]; m=np.ones(T*R); m[-R:]=np.linspace(1,0,R)**1.5; mix*=m[:,None]; mix=np.tanh(mix*1.5); mix*=.82/np.abs(mix).max()
 with wave.open(str(Path(__file__).parent/'media/tune.wav'),'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(R); w.writeframes((mix*32767).astype('<i2').tobytes())

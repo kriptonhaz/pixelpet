@@ -9,8 +9,8 @@
     "icon": "icon.png",
     "vender": "homebrew",
     "version": {
-      "code": 24,
-      "name": "2.6.0"
+      "code": 25,
+      "name": "2.7.0"
     }
   },
   "permissions": [

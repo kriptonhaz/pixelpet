@@ -44,6 +44,12 @@ weather = { index: 0, high: 30, low: 23 }; hour = 20; fresh(3, 3, { night: 1, fo
 fresh(7, 3, { food: 80, fun: 80, eggs: [3, 7, 5], wins: 12 });
 clip('quests', () => { tap('b_more'); run(3); press('Quests'); run(50); btn('Close'); }); run(8);
 const msg = x => { const m = Buffer.from('\\x01\\x01\\x04\\x00PP1|' + x + '~', 'latin1'); bleRx(0, m.buffer.slice(m.byteOffset, m.byteOffset + m.length), m.length); };
+// the pet page of the phone app: what the band says while the pet is fed, with the time of each message, for the phone to replay
+const seen = n => Array.from({ length: n }, (_, i) => '0212201221'[(i * 7 + (i >> 3)) % 10]).join('');
+fresh(5, 3, { night: 0, born: now - 74 * 3600000, food: 45, fun: 60, lv: 24, xp: 5, wins: 47, taste: '222222222222', dw: seen(64), df: seen(80), hall: [['Mochi', 2, 31, 96, 18], ['Basil', 12, 27, 71, 30]].map(([n, f, l, h, w]) => ({ n, f, l, h, w, by: '-' })) });
+msg('W|0'); run(24); bleTx = [];
+clip('sync', () => { const said = [], send = bleTx.push; bleTx.push = b => { const m = /PP1\\|(.*)~/.exec(b); if (m) said.push({ t: now - t0, m: m[1] }); return 1; };
+  run(4); tap('b_nasi'); run(3); tap('b_apel'); run(24); bleTx.push = send; fs.writeFileSync(OUT + '/sync-said.txt', JSON.stringify({ now, said })); });
 fresh(7, 3, { food: 80, fun: 80 });
 clip('nav', () => { for (const [a, m, t] of [['S', 420, 'Lurus'], ['L', 200, 'Belok kiri'], ['L', 80, 'Belok kiri'], ['R', 150, 'Belok kanan'], ['R', 40, 'Belok kanan']]) { msg('N|' + a + '|' + m + '|' + t + '|Elm Road'); const p = period; run(Math.round(1500 / p)); } });
 `;
