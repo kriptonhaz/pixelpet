@@ -1,0 +1,9 @@
+# secrets and personal details of the band: never commit
+.auth_key
+.band_address
+*.keystore
+# built or local
+.venv/
+__pycache__/
+dist/
+.DS_Store
