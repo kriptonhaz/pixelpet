@@ -7,3 +7,8 @@
 __pycache__/
 dist/
 .DS_Store
+
+# demo video: made by video/*.py and record.js
+video/media/
+video/.hyperframes/
+video/renders/

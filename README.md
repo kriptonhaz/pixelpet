@@ -2,13 +2,65 @@
 
 A pixel art virtual pet for the Xiaomi Smart Band 7, installed straight from a computer over Bluetooth.
 
+[![PixelPet demo: hatching, battles, evolution and the monsters](docs/pixelpet-demo.gif)](docs/pixelpet-demo.mp4)
+
+**[Watch the full video (84 seconds, with sound)](docs/pixelpet-demo.mp4)**. Every band screen in it is recorded from the real app code.
+
+## Features
+
+- **Raise it.** Eight species that hatch, get hungry, fall ill, evolve and can die, in 80 forms. How you care for a pet decides its adult form, and an egg that hatches after dark becomes a night pet.
+- **Battle on walks.** Your real steps lead to 64 kinds of wild monsters, with elements, skills, five rarities and a weekly boss. A pet that loses is gone for good.
+- **Play.** Three mini games, daily quests, eggs to collect and an album to fill.
+- **Weather.** The sky behind the pet follows the weather outside, and there is a forecast screen.
+- **Directions.** Google Maps turns on the band. This one needs [PixelPet Nav](#pixelpet-nav-android-companion).
+
 ![Screens](docs/pixelpet-ikon-baru.png)
 
-- Eight species that hatch, grow, evolve and can die. Pets hatched after dark become night pets.
-- Food, medicine, reminders, three mini games, daily quests and an album.
-- Wild monsters on walks, with turn-based battles and skills.
-- Live weather behind the pet, and a forecast screen.
-- Directions from Google Maps, sent by the small Android companion in `android/`.
+## What each feature needs
+
+| Feature | Band only | Mi Fitness on the phone | PixelPet Nav on the phone |
+| --- | :---: | :---: | :---: |
+| Pet, games, walks, battles, quests, album | ✅ | | |
+| Weather and forecast | | ✅ | |
+| Turn-by-turn directions | | ✅ | ✅ |
+| Song title and dancing pet (not working yet) | | ✅ | ✅ |
+
+## PixelPet Nav (Android companion)
+
+A small Android app, `id.pixelpet.nav`, that reads the current turn from the Google Maps notification and sends it to PixelPet on the band. Without it, only the Navigate screen has nothing to show.
+
+**You need**
+
+- An Android phone with Android 8.0 or newer. There is no iPhone version.
+- Mi Fitness, paired and connected to the band. PixelPet Nav uses that Bluetooth link and does not open one of its own.
+- Google Maps with its notifications turned on, in English or Indonesian.
+
+**Permissions**
+
+| Permission | Why |
+| --- | --- |
+| Notification access | To read the turn from Google Maps, and the title of the song that is playing. Notifications of other apps are ignored. |
+| Nearby devices (Bluetooth) | To send the turn to the band. |
+| Notifications | Only for the optional "also send as a notification" switch. |
+
+It has no internet permission, so nothing it reads can leave the phone through it.
+
+**Build and install it**
+
+You need the Android SDK (platform 36 and build tools 36.0.0) and JDK 17. Set `ANDROID_HOME` and `JAVA_HOME` if they are not in the Homebrew folders.
+
+```sh
+android/build.sh
+adb install -r dist/pixelpet-nav.apk
+```
+
+The first build makes its own signing key, `android/debug.keystore`. Keep it: Android only accepts an update signed with the same key.
+
+**Use it**
+
+1. Open PixelPet Nav, allow notification access and nearby devices. The app is in Indonesian.
+2. On the band, open PixelPet and tap **More**, then **Navigate**.
+3. Start navigation in Google Maps on the phone.
 
 ## Layout
 
@@ -21,6 +73,7 @@ A pixel art virtual pet for the Xiaomi Smart Band 7, installed straight from a c
 | `band.py`, `install.py` | Bluetooth login and app install; firmware is refused |
 | `android` | PixelPet Nav, the Android companion |
 | `tests` | Rules, screens and installer tests |
+| `video` | Source of the demo video (HyperFrames) |
 
 ## Build and test
 
@@ -47,6 +100,19 @@ Turn off Bluetooth on the phone, then:
 .venv/bin/python install.py dist/pet.bin --replace
 ```
 
-The companion is built with `android/build.sh`, which needs the Android SDK tools and JDK 17.
+Then turn the phone's Bluetooth back on and wait for Mi Fitness to connect.
+
+## Demo video
+
+The clips come from the app itself, and the tune is made in `video/music.py`. It needs Pillow, numpy and ffmpeg.
+
+```sh
+python3 build.py pet
+node video/record.js /tmp/pixelpet-film 33
+python3 video/media.py /tmp/pixelpet-film
+python3 video/music.py
+python3 video/make.py
+cd video && npm run check && npm run render
+```
 
 This is an unofficial hobby project, not affiliated with Xiaomi or Zepp. Use it at your own risk.
